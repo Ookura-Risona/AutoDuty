@@ -869,7 +869,11 @@ public sealed class AutoDuty : IDalamudPlugin
 
                 this.pathFile = path?.FilePath ?? "";
                 if (path?.Actions != null)
+                {
                     this.Actions = [..path.Actions];
+                    if (Svc.ClientState.TerritoryType == 1208 && path.PathFile.Meta.LastUpdatedVersion == 304)
+                        ApplyOrigenicsTransitionWaits(path.FileName, this.Actions);
+                }
 
                 if(MultiboxUtility.Config.MultiBox && MultiboxUtility.Config.SynchronizePath && MultiboxUtility.Config.Host)
                     MultiboxUtility.Server.SendPath();
@@ -881,6 +885,28 @@ public sealed class AutoDuty : IDalamudPlugin
         {
             Svc.Log.Error(e.ToString());
             //throw;
+        }
+    }
+
+    // Paths are downloaded from upstream. Adjust only the playback copy, never the cached path.
+    private static void ApplyOrigenicsTransitionWaits(string fileName, List<PathAction> actions)
+    {
+        // IsReady can still be true on the source floor before the transition starts.
+        if (fileName == "(1208) Origenics.json")
+        {
+            int console = actions.FindIndex(a => a is { Name: "Interactable", Arguments: ["2013731"] });
+            if (console >= 2 && actions[console - 2] is { Name: "MoveTo", Position.Y: 302 } &&
+                actions[console - 1] is { Name: "WaitFor", Arguments: ["IsReady"] })
+                actions.Insert(console - 1, new PathAction { Name = "Wait", Arguments = ["4000"] });
+        }
+        else if (fileName == "(1208) 「Tank W2W - タンクまとめ」 Origenics.json")
+        {
+            int boss = actions.FindIndex(a => a.Name == "Boss");
+            if (boss < 1 || actions[boss - 1] is not { Name: "AutoMoveFor", Arguments: ["3000"], Position.Y: -500 })
+                return;
+
+            actions.Insert(boss, new PathAction { Name = "Wait", Arguments = ["4500"] });
+            actions.Insert(boss + 1, new PathAction { Name = "WaitFor", Arguments = ["IsReady"] });
         }
     }
 
